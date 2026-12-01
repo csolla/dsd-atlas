@@ -31,6 +31,7 @@ export const ACTIONS = {
   comment: 'Add a comment',
   subtasks: 'Add subtasks',
   week_section: 'Move it to the "Week of …" section for a date',
+  add_to_project: 'Also add it to another project',
   copy: 'Copy it into another project',
 };
 
@@ -52,7 +53,7 @@ export async function deleteRule(id) {
   if (error) throw error;
 }
 
-// Projects a rule can copy tasks into
+// Projects a rule can copy or add tasks to
 export async function copyTargets(exceptId) {
   const { data, error } = await supabase.from('campaigns').select('id, name')
     .is('archived_at', null).eq('is_template', false).is('personal_of', null).neq('id', exceptId).order('name');
@@ -86,6 +87,7 @@ export function describeRule(rule, { fields = [], sections = [], forms = [], pro
       case 'comment': return 'add a comment';
       case 'subtasks': return `add ${(a.titles || []).length} subtask${(a.titles || []).length === 1 ? '' : 's'}`;
       case 'week_section': return `move to its "Week of …" section by ${a.source === 'due' ? 'due date' : field(a.source)?.name || 'a date'}`;
+      case 'add_to_project': return `also add to ${projects.find(p => p.id === a.campaign_id)?.name || 'another project'}`;
       case 'copy': return `copy into ${projects.find(p => p.id === a.campaign_id)?.name || 'another project'}`;
       default: return '';
     }

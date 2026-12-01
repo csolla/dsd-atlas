@@ -1,12 +1,16 @@
 import { supabase } from '../supabase.js';
 import { state, canEditWork } from '../state.js';
 import { onTasksChanged, onLiveChange } from '../realtime.js';
-import { createTask, updateTask, deleteTask, byPosition, loadSections, isoDate } from '../tasks.js';
+import {
+  createTask, updateTask, deleteTask, byPosition, loadSections, isoDate,
+  loadTaskLinks, addTaskToProject, removeTaskFromProject, setLinkedSection,
+} from '../tasks.js';
+import { copyTargets } from '../rules.js';
 import { loadFields, loadTaskValues, saveValue, fieldInput, readFieldInput } from '../fields.js';
 import { loadTasksHours } from '../time.js';
 import { startTimer } from '../timer.js';
 import { esc, options, fmtHours, toast, errorMessage, confirmDialog, formDialog, TASK_STATUSES } from '../ui.js';
-import { loadAccess, projectAudience } from '../access.js';
+import { loadAccess, projectAudience, personCanSee } from '../access.js';
 import { setMentionAudience } from '../comments.js';
 import { openTimeEntryForm } from './time-entry-form.js';
 import { mountAttachments, mountComments } from './task-discussion.js';
@@ -108,9 +112,29 @@ async function loadTask(taskId) {
     loadFields(task.campaign_id).catch(() => []),
     loadTaskValues(task.id).catch(() => ({})),
   ]);
+  // The other projects it was added to, each with its sections and fields
+  // (34_task_in_several_projects.sql). A field with the same name and type
+  // as one already shown holds the same value, so it shows once.
+  const links = task.parent_id ? [] : await loadTaskLinks(task.id);
+  const linkSections = {};
+  await Promise.all(links.map(async link => {
+    const [secs, more] = await Promise.all([
+      loadSections(link.campaign_id).catch(() => []),
+      loadFields(link.campaign_id).catch(() => []),
+    ]);
+    linkSections[link.campaign_id] = secs;
+    link.fields = more;
+  }));
+  const shown = new Set(fields.map(f => `${f.name.trim().toLowerCase()}|${f.type}`));
+  links.forEach(link => link.fields.forEach(f => {
+    const key = `${f.name.trim().toLowerCase()}|${f.type}`;
+    if (shown.has(key)) return;
+    shown.add(key);
+    fields.push({ ...f, from: link.campaign.name });
+  }));
   // In a template: the roles already used, to suggest them
   const roles = task.campaign.is_template ? await templateRoles(task.campaign_id).catch(() => []) : [];
-  return { task, subtasks: subtasks.sort(byPosition), access, sections, fields, values, roles };
+  return { task, subtasks: subtasks.sort(byPosition), access, sections, fields, values, roles, links, linkSections };
 }
 
 // People who can be assigned work (on a private project, only those who
@@ -121,9 +145,17 @@ function assigneeOptions(selectedId) {
     const me = state.people.find(p => p.id === current.task.campaign.personal_of);
     return options({ [me?.id || '']: me?.name || 'Me' }, me?.id);
   }
-  const audience = projectAudience(current.task.campaign, current.access);
+  const audience = taskAudience();
   const people = state.people.filter(p => audience.includes(p) || p.id === selectedId);
   return `<option value="">Unassigned</option>${options(Object.fromEntries(people.map(p => [p.id, p.name])), selectedId)}`;
+}
+
+// Who can be assigned or mentioned: whoever sees the task in any of its projects
+function taskAudience() {
+  const home = projectAudience(current.task.campaign, current.access);
+  const others = (current.links || []).flatMap(l => state.people.filter(p =>
+    p.active && p.role !== 'director' && personCanSee(p, l.campaign)));
+  return [...new Set([...home, ...others])];
 }
 
 function render() {
@@ -147,10 +179,7 @@ function render() {
         <div class="prop-row"><label class="prop-label" for="tp-due">Due date</label>
           <div class="prop-value"><input id="tp-due" type="date" data-field="due_date"></div></div>
         <div class="prop-row"><span class="prop-label">Project</span>
-          <div class="prop-value prop-project">
-            <span class="project-swatch" aria-hidden="true"></span>
-            <a href="#/campaigns/${esc(task.campaign.id)}">${esc(task.campaign.name)}</a>
-            <span class="section-pick" data-section-field hidden><select data-field="section_id" aria-label="Section" title="Section"></select></span>
+          <div class="prop-value prop-projects"><div data-projects></div>
             ${task.copied_from ? '<span class="muted small copied-from" data-copied-from>Copied by a rule from another project</span>' : ''}
           </div></div>
         <div class="prop-row"><label class="prop-label" for="tp-status">Status</label>
@@ -185,6 +214,7 @@ function render() {
       <section class="comments" data-comments></section>
     </div>`;
 
+  renderProjects();
   fillFields();
   renderCustomFields();
   renderSubtasks();
@@ -214,7 +244,10 @@ function render() {
     status.value = current.task.status === 'done' ? 'todo' : 'done';
     saveField(status);
   });
-  panel.querySelectorAll('[data-field]').forEach(input => input.addEventListener('change', () => saveField(input)));
+  panel.querySelectorAll('[data-field]').forEach(input => {
+    if (!input.closest('[data-projects]')) input.addEventListener('change', () => saveField(input));
+  });
+  wireProjects();
   panel.querySelector('[data-add-subtask]').addEventListener('submit', addSubtask);
   panel.querySelector('[data-custom-fields]').addEventListener('change', event => saveCustomField(event.target));
   panel.querySelector('[data-start-timer]').addEventListener('click', () =>
@@ -233,6 +266,118 @@ function render() {
   mountAttachments(panel.querySelector('[data-attachments]'), task);
   mountComments(panel.querySelector('[data-comments]'), task);
   panel.querySelector('[data-close]').focus();
+}
+
+// The Project row: the project the task lives in, then any others it was
+// added to, each with its own section (like Asana's), and + Add to project
+function renderProjects() {
+  const { panel, task, links = [], linkSections = {} } = current;
+  const box = panel.querySelector('[data-projects]');
+  const canChange = canEditWork() && !task.parent_id && !task.campaign.is_template && !task.campaign.personal_of;
+  const sectionSelect = (secs, selected, attrs) => (secs.length
+    ? `<span class="section-pick"><select ${attrs} aria-label="Section" title="Section"><option value="">No section</option>${options(Object.fromEntries(secs.map(s => [s.id, s.name])), selected || '')}</select></span>`
+    : '');
+  box.innerHTML = `
+    <div class="prop-project">
+      <span class="project-swatch" aria-hidden="true"></span>
+      <a href="#/campaigns/${esc(task.campaign.id)}">${esc(task.campaign.name)}</a>
+      <span class="section-pick" data-section-field hidden><select data-field="section_id" aria-label="Section" title="Section"></select></span>
+    </div>
+    ${links.map(link => `
+    <div class="prop-project" data-link="${esc(link.campaign_id)}">
+      <span class="project-swatch" aria-hidden="true"></span>
+      <a href="#/campaigns/${esc(link.campaign_id)}">${esc(link.campaign.name)}</a>
+      ${sectionSelect(linkSections[link.campaign_id] || [], link.section_id, 'data-link-section')}
+      ${canChange ? `<button class="icon-btn" type="button" data-unlink aria-label="Remove from ${esc(link.campaign.name)}" title="Remove from this project (the task stays in ${esc(task.campaign.name)})">×</button>` : ''}
+    </div>`).join('')}
+    ${canChange ? '<button class="btn btn-ghost btn-small add-project" type="button" data-add-project title="Show this same task in another project too, like in Asana">+ Add to project</button>' : ''}`;
+}
+
+function wireProjects() {
+  const box = current.panel.querySelector('[data-projects]');
+  box.addEventListener('change', async event => {
+    const mine = current;
+    if (event.target.matches('[data-field="section_id"]')) {
+      saveField(event.target);
+      return;
+    }
+    const linkRow = event.target.closest('[data-link]');
+    if (!linkRow || !event.target.matches('[data-link-section]')) return;
+    try {
+      await setLinkedSection(mine.task.id, linkRow.dataset.link, event.target.value);
+      const link = mine.links.find(l => l.campaign_id === linkRow.dataset.link);
+      if (link) link.section_id = event.target.value || null;
+    } catch (error) {
+      toast(errorMessage(error), 'error');
+    }
+  });
+  box.addEventListener('click', async event => {
+    const mine = current;
+    if (event.target.closest('[data-add-project]')) {
+      openAddToProject();
+      return;
+    }
+    const linkRow = event.target.closest('[data-unlink]') && event.target.closest('[data-link]');
+    if (!linkRow) return;
+    const link = mine.links.find(l => l.campaign_id === linkRow.dataset.link);
+    const ok = await confirmDialog({
+      title: `Remove from ${link?.campaign.name || 'this project'}?`,
+      message: `The task stays in ${mine.task.campaign.name}${mine.links.length > 1 ? ' and its other projects' : ''}, with its comments, files and time. Its values in ${link?.campaign.name || 'that project'}'s own fields are removed.`,
+      confirmLabel: 'Remove',
+    });
+    if (!ok) return;
+    try {
+      await removeTaskFromProject(mine.task.id, linkRow.dataset.link);
+      toast(`Removed from ${link?.campaign.name || 'the project'}`);
+    } catch (error) {
+      toast(errorMessage(error), 'error');
+    }
+  });
+}
+
+async function openAddToProject() {
+  const mine = current;
+  let projects;
+  try {
+    projects = await copyTargets(mine.task.campaign_id);
+  } catch (error) {
+    toast(errorMessage(error), 'error');
+    return;
+  }
+  const have = new Set(mine.links.map(l => l.campaign_id));
+  projects = projects.filter(p => !have.has(p.id));
+  if (!projects.length) {
+    toast('There are no other projects to add it to.');
+    return;
+  }
+  const dialog = formDialog({
+    title: 'Add to another project',
+    submitLabel: 'Add',
+    body: `
+      <p class="muted small form-note">The same task shows in both projects, like in Asana: one title, assignee, due date, status, subtasks, comments and files. Each project keeps its own section and fields.</p>
+      <label class="field"><span>Project</span>
+        <select name="project" required><option value="">Choose a project</option>${options(Object.fromEntries(projects.map(p => [p.id, p.name])), '')}</select></label>
+      <label class="field" data-target-section hidden><span>Section there</span><select name="section"></select></label>`,
+    onSubmit: async form => {
+      const projectId = form.elements.project.value;
+      if (!projectId) return 'Choose a project.';
+      await addTaskToProject(mine.task.id, projectId, form.elements.section.value || null);
+      toast(`Also in ${projects.find(p => p.id === projectId)?.name || 'the project'}`);
+      return null;
+    },
+  });
+  const form = dialog.querySelector('form');
+  form.elements.project.addEventListener('change', async () => {
+    const wrap = form.querySelector('[data-target-section]');
+    const select = form.elements.section;
+    const projectId = form.elements.project.value;
+    wrap.hidden = true;
+    if (!projectId) return;
+    const secs = await loadSections(projectId).catch(() => []);
+    if (form.elements.project.value !== projectId) return;
+    select.innerHTML = `<option value="">No section</option>${options(Object.fromEntries(secs.map(s => [s.id, s.name])), '')}`;
+    wrap.hidden = !secs.length;
+  });
 }
 
 // Put the task's values into the fields, skipping the one being edited
@@ -264,7 +409,7 @@ function renderCustomFields() {
   box.hidden = !fields.length;
   box.innerHTML = fields.map(f => `
     <div class="prop-row ${f.type === 'multi' ? 'prop-row-top' : ''}">
-      <span class="prop-label">${esc(f.name)}</span>
+      <span class="prop-label"${f.from ? ` title="A field of ${esc(f.from)}"` : ''}>${esc(f.name)}</span>
       <div class="prop-value">${fieldInput(f, values[f.id])}</div>
     </div>`).join('');
 }
@@ -362,6 +507,7 @@ async function refresh() {
   }
   data.task.campaign = mine.task.campaign;
   Object.assign(current, data);
+  if (!mine.panel.querySelector('[data-projects]').contains(document.activeElement)) renderProjects();
   fillFields();
   if (!mine.panel.querySelector('[data-custom-fields]').contains(document.activeElement)) renderCustomFields();
   // Wait to redraw subtasks while one is being edited

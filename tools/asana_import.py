@@ -129,6 +129,19 @@ def main():
     # Atlas keeps it once, as a subtask of its task (Carlota, 25 Nov).
     sub_gids = {x['gid'] for v in subtasks.values() for x in v}
     tasks = [t for t in tasks if t['gid'] not in sub_gids]
+    # Atlas has one level of subtasks. A subtask's own subtasks (any depth)
+    # move up to the main task at the top, with a line saying which subtask
+    # they were under in Asana.
+    parent_of = {x['gid']: p for p, v in subtasks.items() for x in v}
+    sub_by_gid = {x['gid']: x for v in subtasks.values() for x in v}
+    for p in [p for p in subtasks if p in parent_of]:
+        root = p
+        while root in parent_of:
+            root = parent_of[root]
+        for x in subtasks.pop(p):
+            under = (sub_by_gid[p].get('name') or '').strip() or 'Untitled subtask'
+            x['notes'] = f"In Asana: a subtask of “{under}”.\n\n" + (x.get('notes') or '')
+            subtasks.setdefault(root, []).append(x)
     comments = load(a.folder, 'comments.json', {})
     attachments = load(a.folder, 'attachments.json', {})
 
@@ -161,7 +174,14 @@ def main():
         f"{q(project.get('permalink_url'))}, {q(project['created_at'])})\n"
         "on conflict (id) do nothing;")
     if private:
-        for m in project.get('members', []):
+        # Members, plus everyone assigned a task or subtask: in Asana they see
+        # their own tasks even when they aren't project members, and Atlas
+        # refuses an assignee who can't see a private project.
+        emails = {(m.get('email') or '').lower() for m in project.get('members', [])}
+        emails |= {((t.get('assignee') or {}).get('email') or '').lower()
+                   for t in tasks + [x for v in subtasks.values() for x in v]}
+        for email in sorted(emails - {''}):
+            m = {'email': email}
             if m.get('email'):
                 out.append(
                     "insert into public.campaign_access (campaign_id, person_id)\n"
@@ -197,7 +217,7 @@ def main():
                 # Subtasks have no field values in Atlas: keep them as text
                 extra.append(f"{c.get('name') or 'Field'}: {c['display_value']}")
         if len(t.get('memberships', [])) > 1:
-            extra.append('Also in other Asana projects; it lives here in Atlas.')
+            extra.append('Also in other Asana projects.')
         if t.get('resource_subtype') == 'milestone':
             extra.append('Milestone in Asana.')
         if t.get('resource_subtype') == 'approval':
@@ -224,7 +244,14 @@ def main():
             f"values ({q(tid)}, {q(cid)}, {q(uid('task', parent_gid)) if parent_gid else 'null'}, {q(section)}, "
             f"{q((t.get('name') or '').strip() or 'Untitled task')}, {desc_sql}, {who}, {q(t.get('due_on'))}, "
             f"{q(status)}, {position}, {q(t.get('permalink_url'))}, {q(t.get('created_at'))}, {q(updated)})\n"
-            "on conflict (id) do nothing;")
+            "on conflict (id) do nothing;"
+            + ('' if parent_gid else
+               # Already in Atlas from another moved project: it shows here
+               # too, in this project's section (34_task_in_several_projects.sql)
+               "\ninsert into public.task_projects (task_id, campaign_id, section_id, position)\n"
+               f"select {q(tid)}, {q(cid)}, {q(section)}, {position} where exists (select 1 from public.tasks x "
+               f"where x.id = {q(tid)} and x.campaign_id <> {q(cid)} and x.parent_id is null)\n"
+               "on conflict (task_id, campaign_id) do nothing;"))
 
     out.append('\n-- Tasks')
     for i, t in enumerate(tasks, 1):
@@ -245,7 +272,10 @@ def main():
             if value:
                 out.append(f"insert into public.task_field_values (task_id, field_id, value) "
                            f"select {q(uid('task', t['gid']))}, {q(fid)}, {value} "
-                           f"where {value} is not null on conflict do nothing;")
+                           f"where {value} is not null\n"
+                           # A task also in another moved project: its values in
+                           # this project's fields, once it shows here too
+                           f"  and public.task_in_campaign({q(uid('task', t['gid']))}, {q(cid)}) on conflict do nothing;")
 
     if comments:
         out.append('\n-- Comments, as text, with who wrote them and when in Asana')
@@ -267,7 +297,8 @@ def main():
             f"  (select count(*) from public.tasks where campaign_id = {q(cid)} and parent_id is not null) as subtasks,\n"
             f"  (select count(*) from public.tasks where campaign_id = {q(cid)} and status = 'done') as done,\n"
             f"  (select count(*) from public.task_field_values where campaign_id = {q(cid)}) as field_values,\n"
-            f"  (select count(*) from public.comments m join public.tasks t on t.id = m.task_id where t.campaign_id = {q(cid)}) as comments\n"
+            f"  (select count(*) from public.comments m join public.tasks t on t.id = m.task_id where t.campaign_id = {q(cid)}) as comments,\n"
+            f"  (select count(*) from public.task_projects where campaign_id = {q(cid)}) as shared_tasks_also_here\n"
             f"from public.campaigns c where c.id = {q(cid)};", '']
 
     # Split into parts small enough for the SQL editor. Each part is one

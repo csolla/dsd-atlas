@@ -1533,3 +1533,8 @@ button.cal-off:hover { box-shadow: inset 0 0 0 2px var(--text); }
   .week-nav strong { width: 100%; margin: 4px 0 0; }
   .week-nav { flex-wrap: wrap; }
 }
+
+/* Task panel: a task in several projects, one line per project (34) */
+.prop-projects { display: grid; gap: 4px; }
+.prop-projects [data-projects] { display: grid; gap: 4px; justify-items: start; }
+.prop-projects .add-project { padding-inline: 6px; color: var(--muted); }

@@ -117,7 +117,7 @@ function openRuleEditor(page, team, { forms, projects }, rule, onSaved) {
       if (draft.trigger.type === 'field_changed' && !draft.trigger.field_id) return 'Choose which field the rule watches.';
       if (!draft.actions.length) return 'Add at least one action.';
       const missing = draft.actions.find(a => (a.type === 'section' && !a.section_id) || (a.type === 'field' && !a.field_id)
-        || (a.type === 'copy' && !a.campaign_id) || (a.type === 'week_section' && !a.source)
+        || (['copy', 'add_to_project'].includes(a.type) && !a.campaign_id) || (a.type === 'week_section' && !a.source)
         || (a.type === 'comment' && !a.text) || (a.type === 'subtasks' && !(a.titles || []).length));
       if (missing) return `Finish the action “${ACTIONS[missing.type]}”.`;
       try {
@@ -183,10 +183,11 @@ function openRuleEditor(page, team, { forms, projects }, rule, onSaved) {
       if (a.type === 'comment') a.text = row.querySelector('[data-pick="text"]')?.value.trim() || '';
       if (a.type === 'subtasks') a.titles = (row.querySelector('[data-pick="titles"]')?.value || '').split('\n').map(s => s.trim()).filter(Boolean);
       if (a.type === 'week_section') a.source = pick(row, 'source');
-      if (a.type === 'copy') {
+      if (a.type === 'copy' || a.type === 'add_to_project') {
         a.campaign_id = pick(row, 'project');
         a.section_id = pick(row, 'target-section') || null;
-        a.person_id = pick(row, 'person') || null;
+        if (a.type === 'copy') a.person_id = pick(row, 'person') || null;
+        else delete a.person_id;
       }
       return a;
     });
@@ -247,13 +248,15 @@ function openRuleEditor(page, team, { forms, projects }, rule, onSaved) {
           detail = `<span class="muted small">by</span><select data-pick="source" aria-label="Date">${options({ due: 'Due date', ...Object.fromEntries(dates.map(f => [f.id, f.name])) }, a.source || 'due')}</select>`;
           break;
         }
-        case 'copy': {
+        case 'copy':
+        case 'add_to_project': {
           const loaded = a.campaign_id ? targetSections[a.campaign_id] : [];
           detail = `<select data-pick="project" aria-label="Project"><option value="">Choose a project</option>${options(Object.fromEntries(projects.map(p => [p.id, p.name])), a.campaign_id || '')}</select>
             ${a.campaign_id ? `<select data-pick="target-section" aria-label="Section there">${loaded
               ? `<option value="">No section</option>${options(Object.fromEntries(loaded.map(s => [s.id, s.name])), a.section_id || '')}`
               : '<option value="">Loading sections…</option>'}</select>` : ''}
-            <select data-pick="person" aria-label="Assign the copy to">${peopleOpts(everyone, a.person_id, 'Copy unassigned')}</select>`;
+            ${a.type === 'copy' ? `<select data-pick="person" aria-label="Assign the copy to">${peopleOpts(everyone, a.person_id, 'Copy unassigned')}</select>`
+              : '<span class="muted small">The same task, in both projects</span>'}`;
           if (a.campaign_id && !loaded) {
             loadSections(a.campaign_id).then(list => { targetSections[a.campaign_id] = list; read(); drawThens(); }).catch(() => { targetSections[a.campaign_id] = []; });
           }

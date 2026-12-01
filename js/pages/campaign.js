@@ -4,7 +4,7 @@ import { state, canEditWork, isAdmin, personById } from '../state.js';
 import { onTasksChanged, onLiveChange } from '../realtime.js';
 import { loadCampaignHours } from '../time.js';
 import {
-  loadCampaignTasks, createTask, updateTask, positionBetween, byPosition, tasksDonePct, isOverdue, friendlyDue, isoDate, todayIso,
+  loadCampaignTasks, createTask, updateTask, saveTaskIn, positionBetween, byPosition, tasksDonePct, isOverdue, friendlyDue, isoDate, todayIso,
   loadSections, createSection, updateSection, deleteSection,
 } from '../tasks.js';
 import {
@@ -380,6 +380,12 @@ async function loadCounts(page) {
   const { data, error } = await supabase.from('task_activity_counts')
     .select('task_id, comments, attachments').eq('campaign_id', page.campaign.id);
   if (error) return;
+  // Tasks added here from another project count where they live
+  const added = page.tasks.filter(t => t.linked).map(t => t.id);
+  for (let i = 0; i < added.length; i += 100) {
+    const more = await supabase.from('task_activity_counts').select('task_id, comments, attachments').in('task_id', added.slice(i, i + 100));
+    if (!more.error) data.push(...more.data);
+  }
   page.counts = Object.fromEntries(data.map(row => [row.task_id, row]));
   drawTasks(page);
 }
@@ -594,7 +600,7 @@ async function moveTask(page, event) {
   Object.assign(task, { status, position });
   setTimeout(() => drawTasks(page), 0);
   try {
-    await updateTask(task.id, { status, position });
+    await saveTaskIn(page.campaign.id, task, { status, position });
   } catch (error) {
     Object.assign(task, before);
     drawTasks(page);
@@ -1155,7 +1161,7 @@ async function moveToSection(page, event) {
   task.section_id = sectionId;
   setTimeout(() => drawTasks(page), 0);
   try {
-    await updateTask(task.id, { section_id: sectionId });
+    await saveTaskIn(page.campaign.id, task, { section_id: sectionId });
   } catch (error) {
     task.section_id = before;
     drawTasks(page);

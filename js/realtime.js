@@ -4,6 +4,7 @@ import { supabase } from './supabase.js';
 // as a window event, which pages listen to.
 const EVENTS = {
   tasks: 'tasks-changed',
+  task_projects: 'tasks-changed',
   sections: 'sections-changed',
   custom_fields: 'fields-changed',
   task_field_values: 'field-values-changed',

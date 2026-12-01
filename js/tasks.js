@@ -81,10 +81,83 @@ export function announceTaskChange() {
   announce('tasks-changed');
 }
 
+// A project's tasks: its own, plus tasks that live in another project and
+// were also added here (34_task_in_several_projects.sql), with their
+// subtasks. An added task shows this project's section and place; `linked`
+// is set on it, and `home_section_id` keeps its section at home.
 export async function loadCampaignTasks(campaignId) {
-  const { data, error } = await supabase.from('tasks').select('*').eq('campaign_id', campaignId);
+  const [own, links] = await Promise.all([
+    supabase.from('tasks').select('*').eq('campaign_id', campaignId),
+    supabase.from('task_projects').select('task_id, section_id, position').eq('campaign_id', campaignId),
+  ]);
+  if (own.error) throw own.error;
+  // Before migration 34 has run there are no links: show the project's own tasks
+  if (links.error || !links.data.length) return own.data;
+  const place = new Map(links.data.map(l => [l.task_id, l]));
+  const ids = [...place.keys()];
+  const added = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100).join(',');
+    const { data, error } = await supabase.from('tasks').select('*').or(`id.in.(${chunk}),parent_id.in.(${chunk})`);
+    if (error) throw error;
+    added.push(...data);
+  }
+  const seen = new Set(own.data.map(t => t.id));
+  added.forEach(t => {
+    if (seen.has(t.id)) return;
+    seen.add(t.id);
+    const link = place.get(t.id);
+    if (link) Object.assign(t, { linked: true, home_section_id: t.section_id, section_id: link.section_id, position: link.position });
+    own.data.push(t);
+  });
+  return own.data;
+}
+
+// Save a task from a project page: for a task added from another project,
+// its section and place are this project's (task_projects), the rest is the task
+export async function saveTaskIn(campaignId, task, values) {
+  const place = {};
+  const rest = { ...values };
+  if (task.linked) {
+    ['section_id', 'position'].forEach(key => {
+      if (key in rest) { place[key] = rest[key]; delete rest[key]; }
+    });
+  }
+  if (Object.keys(place).length) {
+    const { error } = await supabase.from('task_projects').update(place).eq('task_id', task.id).eq('campaign_id', campaignId);
+    if (error) throw error;
+    if (!Object.keys(rest).length) announceTaskChange();
+  }
+  if (Object.keys(rest).length) return updateTask(task.id, rest);
+  return task;
+}
+
+// The other projects a task is in: [{ campaign_id, section_id, campaign: { id, name, ... } }]
+// (only those the person can see)
+export async function loadTaskLinks(taskId) {
+  const { data, error } = await supabase.from('task_projects')
+    .select('campaign_id, section_id, position, campaign:campaigns(id, name, private, owner_id, created_by, personal_of, archived_at)')
+    .eq('task_id', taskId);
+  if (error) return [];
+  return data.filter(l => l.campaign).sort((a, b) => a.campaign.name.localeCompare(b.campaign.name));
+}
+
+export async function addTaskToProject(taskId, campaignId, sectionId = null) {
+  const { error } = await supabase.from('task_projects').insert({ task_id: taskId, campaign_id: campaignId, section_id: sectionId || null });
   if (error) throw error;
-  return data;
+  announceTaskChange();
+}
+
+export async function removeTaskFromProject(taskId, campaignId) {
+  const { error } = await supabase.from('task_projects').delete().eq('task_id', taskId).eq('campaign_id', campaignId);
+  if (error) throw error;
+  announceTaskChange();
+}
+
+export async function setLinkedSection(taskId, campaignId, sectionId) {
+  const { error } = await supabase.from('task_projects').update({ section_id: sectionId || null }).eq('task_id', taskId).eq('campaign_id', campaignId);
+  if (error) throw error;
+  announceTaskChange();
 }
 
 export async function createTask(values) {
