@@ -184,6 +184,12 @@ def main():
         f"{person(owner_email)}, {person(owner_email)}, 0, {str(private).lower()}, "
         f"{q(project.get('permalink_url'))}, {q(project['created_at'])})\n"
         "on conflict (id) do nothing;")
+    if private and a.dept == 'corporate':
+        # Corporate projects are seen by the whole Corporate department
+        # (Carlota, 1 Dec), as well as their members
+        out.append("insert into public.campaign_access (campaign_id, department_id)\n"
+                   f"select {q(cid)}, public.department_id_for('corporate') where not exists (select 1 from public.campaign_access x "
+                   f"where x.campaign_id = {q(cid)} and x.department_id = public.department_id_for('corporate'));")
     if private:
         # Members, plus everyone assigned a task or subtask: in Asana they see
         # their own tasks even when they aren't project members, and Atlas
