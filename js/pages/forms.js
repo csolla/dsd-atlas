@@ -85,8 +85,10 @@ export async function renderForm(el, id) {
         ${form.intro ? `<p class="form-intro">${esc(form.intro)}</p>` : ''}
       </header>
       <form class="form-fill" novalidate data-form>
-        <label class="field"><span>${esc(form.title_label)} <span class="required-mark" aria-hidden="true">*</span></span>
-          <input name="title" required maxlength="300"></label>
+        <div class="field">
+          <label for="fq-title">${esc(form.title_label)} <span class="required-mark" aria-hidden="true">*</span></label>
+          <input id="fq-title" name="title" required maxlength="300">
+        </div>
         ${questions.map(q => `
           <div class="field" data-question="${esc(q.key)}">
             <label for="fq-${esc(q.key)}">${label(q)}</label>
