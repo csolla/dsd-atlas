@@ -55,6 +55,9 @@ const ROUTES = [
   { path: /^\/search(\?.*)?$/, roles: WORK, nav: null, render: el => renderSearch(el) },
 ];
 
+// The beta feedback form (35_atlas_feedback.sql): the Feedback link opens it
+const FEEDBACK_FORM = '294f0984-7581-53ec-b9a0-8c40d52e55c9';
+
 const NAV = [
   { key: 'my-tasks', label: 'My tasks', href: '#/my-tasks', roles: WORK },
   { key: 'campaigns', label: 'Projects', href: '#/campaigns', roles: WORK },
@@ -162,6 +165,7 @@ function renderShell() {
         </form>
         <a class="icon-btn topbar-search-link" href="#/search" aria-label="Search everything" title="Search">${SEARCH_ICON}</a>` : ''}
       ${role !== 'director' ? '<div class="fav-slot"></div>' : ''}
+      <a class="btn btn-ghost btn-small topbar-feedback" href="#/forms/${FEEDBACK_FORM}" title="Tell us about a bug, an idea, a question or anything confusing in Atlas">Feedback</a>
       <div class="timer-slot"></div>
       <div class="bell-slot"></div>
       <div class="user-menu">
@@ -183,6 +187,7 @@ function renderShell() {
           </div>
           <a class="menu-item" href="#/profile">Profile</a>
           <a class="menu-item" href="#/help">Help</a>
+          <a class="menu-item" href="#/forms/${FEEDBACK_FORM}">Give feedback</a>
           ${role === 'admin' ? '<a class="menu-item" href="#/design-system">Design system</a>' : ''}
           <button class="menu-item" type="button" data-sign-out>Sign out</button>
         </div>

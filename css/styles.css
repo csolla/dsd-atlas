@@ -1453,6 +1453,7 @@ button.cal-off:hover { box-shadow: inset 0 0 0 2px var(--text); }
   .brand-name { display: none; }
   .topbar-search { display: none; }
   .topbar-search-link { display: inline-flex; }
+  .topbar-feedback { display: none; }
   .page { padding: 20px 16px 48px; }
   .field-row { flex-direction: column; gap: 0; }
   .page-header, .campaign-title { flex-direction: column; }
@@ -1556,3 +1557,6 @@ button.cal-off:hover { box-shadow: inset 0 0 0 2px var(--text); }
   .bulk-bar { left: 0; right: 0; bottom: 0; transform: none; max-width: none; border-radius: 0; border-width: 1px 0 0; }
 }
 .bulk-bar.bulk-bar-sample { position: static; transform: none; max-width: none; box-shadow: var(--shadow); }
+
+/* Top bar: the beta Feedback link (on phones it's in the menu under your photo) */
+.topbar-feedback { color: var(--muted); white-space: nowrap; }
