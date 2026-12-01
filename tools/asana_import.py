@@ -256,7 +256,7 @@ def main():
             f"{q((t.get('name') or '').strip() or 'Untitled task')}, {desc_sql}, {who}, {q(t.get('due_on'))}, "
             f"{q(status)}, {position}, {q(t.get('permalink_url'))}, {q(t.get('created_at'))}, {q(updated)})\n"
             "on conflict (id) do nothing;"
-            + ('' if parent_gid else
+            + ('' if parent_gid or len(t.get('memberships', [])) < 2 else
                # Already in Atlas from another moved project: it shows here
                # too, in this project's section (34_task_in_several_projects.sql)
                "\ninsert into public.task_projects (task_id, campaign_id, section_id, position)\n"
@@ -273,20 +273,23 @@ def main():
             for j, s in enumerate(subs, 1):
                 out.append(task_sql(s, j * 1000, parent_gid))
 
-    out.append('\n-- Field values (main tasks only)')
+    out.append('\n-- Field values (main tasks only), one statement per task')
     for t in tasks:
+        rows = []
         for c in t.get('custom_fields', []):
             if c['gid'] not in fields:
                 continue
             fid, ftype, cf, _ = fields[c['gid']]
             value = field_value(c, ftype, cf)
             if value:
-                out.append(f"insert into public.task_field_values (task_id, field_id, value) "
-                           f"select {q(uid('task', t['gid']))}, {q(fid)}, {value} "
-                           f"where {value} is not null\n"
-                           # A task also in another moved project: its values in
-                           # this project's fields, once it shows here too
-                           f"  and public.task_in_campaign({q(uid('task', t['gid']))}, {q(cid)}) on conflict do nothing;")
+                rows.append(f"({q(fid)}, {value})")
+        if rows:
+            tid = uid('task', t['gid'])
+            # A task also in another moved project gets its values in this
+            # project's fields once it shows here too (task_in_campaign)
+            out.append("insert into public.task_field_values (task_id, field_id, value)\n"
+                       f"select {q(tid)}, v.f::uuid, v.val from (values {', '.join(rows)}) v(f, val)\n"
+                       f"where v.val is not null and public.task_in_campaign({q(tid)}, {q(cid)}) on conflict do nothing;")
 
     if comments:
         out.append('\n-- Comments, as text, with who wrote them and when in Asana')
