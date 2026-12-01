@@ -31,7 +31,7 @@ const LEADS = ['admin', 'director'];
 const ROUTES = [
   { path: /^\/todos$/, roles: WORK, redirect: '/my-tasks' },
   { path: /^\/my-tasks$/, roles: WORK, nav: 'my-tasks', render: renderMyTasks },
-  { path: /^\/campaigns$/, roles: WORK, nav: 'campaigns', render: renderCampaigns },
+  { path: /^\/campaigns$/, roles: WORK, nav: 'campaigns', wide: true, render: renderCampaigns },
   // wide: the page uses the whole screen (a project's List, Board and Calendar need it)
   { path: /^\/campaigns\/([0-9a-f-]{36})$/, roles: WORK, nav: 'campaigns', wide: true, render: (el, id) => renderCampaign(el, id) },
   // A shared task link: the campaign with that task open

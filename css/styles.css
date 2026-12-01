@@ -1281,6 +1281,27 @@ th[aria-sort="ascending"] .sort-btn, th[aria-sort="descending"] .sort-btn { colo
 .campaign-table thead th:first-child { width: 42%; }
 .ended-flag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--signal-soft); color: var(--signal-ink); font-size: 12px; font-weight: 600; }
 .meter-head { min-width: 160px; }
+/* Projects page: every row is one line with the same columns (Carlota, 1 Dec).
+   Long names and departments end in … (hover shows them in full). */
+.projects-table { table-layout: fixed; min-width: 1120px; }
+.projects-table thead th:first-child { width: auto; }
+.projects-table .col-dept { width: 300px; }
+.projects-table .col-owner { width: 170px; }
+.projects-table .col-dates { width: 175px; }
+.projects-table .col-status { width: 120px; }
+.projects-table .col-hours { width: 160px; }
+.projects-table .col-tasks { width: 150px; }
+.projects-table td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.projects-table .project-cell { flex-wrap: nowrap; gap: 6px; min-width: 0; }
+.projects-table .campaign-link { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.projects-table .project-cell .ended-flag, .projects-table .project-cell .template-flag { flex: none; margin-left: 4px; }
+.star-slot, .lock-slot { flex: none; display: inline-block; width: 18px; text-align: center; }
+.private-lock { font-size: 12px; cursor: help; }
+.projects-table td[data-label="Department"] .unit-line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.projects-table td[data-label="Department"] .unit-dot { display: inline-block; margin-right: 6px; vertical-align: middle; }
+.projects-table .person { max-width: 100%; min-width: 0; vertical-align: middle; gap: 6px; }
+.projects-table td { height: 40px; }
+.projects-table .person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meter-cell { white-space: nowrap; }
 .meter-cell .mini-meter { width: 70px; }
 .mini-meter.meter-good > span { background: var(--status-good); }
@@ -1520,6 +1541,11 @@ button.cal-off:hover { box-shadow: inset 0 0 0 2px var(--text); }
   .campaign-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
   .campaign-table td { display: block; padding: 0; border: 0; }
   .campaign-table td[data-label="Project"] { grid-column: 1 / -1; }
+  .projects-table { min-width: 0; table-layout: auto; }
+  .projects-table colgroup { display: none; }
+  .projects-table td { white-space: normal; overflow: visible; }
+  .projects-table .campaign-link { white-space: normal; }
+  .projects-table td[data-label="Department"] { grid-column: 1 / -1; }
   .campaign-table td[data-label="Owner"], .campaign-table td[data-label="Dates"] { font-size: 13px; }
   .campaign-table td[data-label="Hours"]::before, .campaign-table td[data-label="Tasks done"]::before {
     content: attr(data-label); display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px;

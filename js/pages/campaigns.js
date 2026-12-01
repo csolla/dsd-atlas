@@ -9,7 +9,7 @@ import {
   CAMPAIGN_STATUSES, fitToScreen,
 } from '../ui.js';
 import {
-  BUSINESS_UNITS, FOR_BOTH, departmentById, departmentByKey, isMarketing, unitLine,
+  BUSINESS_UNITS, FOR_BOTH, departmentById, departmentByKey, departmentLine, isMarketing, unitLine,
 } from '../departments.js';
 import { loadAccess, saveAccess, canManageAccess, accessSummary } from '../access.js';
 import { isFavourite, starButton, wireStars, onFavouritesChanged } from '../favourites.js';
@@ -25,8 +25,15 @@ const VIEWS = {
   templates: { label: 'Templates', statuses: null, template: true },
 };
 
-// Main tasks (not subtasks) of every campaign, for the "% of tasks done" column
+// Main tasks (not subtasks) of every campaign, for the "% of tasks done"
+// column. Counted in the database (36_project_task_progress.sql): a plain
+// select stops at 1,000 rows, which left most imported projects at "No tasks".
 async function loadTaskProgress() {
+  const counted = await supabase.rpc('project_task_progress');
+  if (!counted.error) {
+    return Object.fromEntries(counted.data.map(r => [r.campaign_id, r.total ? Math.round(r.done / r.total * 100) : null]));
+  }
+  // Before migration 36 has run
   const { data, error } = await supabase.from('tasks').select('campaign_id, parent_id, status').is('parent_id', null);
   if (error) throw error;
   const byCampaign = {};
@@ -166,6 +173,7 @@ function bar(pct, level) {
 
 const SORTS = {
   name: c => c.name.toLowerCase(),
+  dept: c => departmentLine(c).toLowerCase(),
   owner: c => personById(c.owner_id)?.name.toLowerCase() || '~',
   start: c => c.start_date || '',
   status: c => Object.keys(CAMPAIGN_STATUSES).indexOf(c.status),
@@ -218,10 +226,11 @@ function drawList(list, data, draw) {
   const place = before ? [before.scrollTop, before.scrollLeft] : null;
   list.innerHTML = `
     <div class="table-wrap list-scroll">
-      <table class="table campaign-table">
+      <table class="table campaign-table projects-table">
+        <colgroup><col><col class="col-dept"><col class="col-owner"><col class="col-dates"><col class="col-status"><col class="col-hours"><col class="col-tasks"></colgroup>
         <thead>
           <tr>
-            ${header('name', 'Project')}${header('owner', 'Owner')}${header('start', 'Dates')}${header('status', 'Status')}
+            ${header('name', 'Project')}${header('dept', 'Department')}${header('owner', 'Owner')}${header('start', 'Dates')}${header('status', 'Status')}
             ${header('hours', 'Hours logged / planned', 'meter-head')}${header('tasks', 'Tasks done', 'meter-head')}
           </tr>
         </thead>
@@ -232,13 +241,13 @@ function drawList(list, data, draw) {
             return `
               <tr class="clickable" data-href="#/campaigns/${esc(c.id)}">
                 <td data-label="Project"><div class="project-cell">
-                  ${c.is_template ? '' : starButton(c.id, c.name)}
-                  <a class="row-link campaign-link" href="#/campaigns/${esc(c.id)}">${esc(c.name)}</a>
-                  ${unitLine(c)}
-                  ${c.private ? '<span class="private-flag"><span aria-hidden="true">🔒</span> Private</span>' : ''}
+                  ${c.is_template ? '<span class="star-slot"></span>' : starButton(c.id, c.name)}
+                  <span class="lock-slot">${c.private ? '<span class="private-lock" title="Private: only the people and departments picked can see it" aria-label="Private">🔒</span>' : ''}</span>
+                  <a class="row-link campaign-link" href="#/campaigns/${esc(c.id)}" title="${esc(c.name)}">${esc(c.name)}</a>
                   ${c.is_template ? '<span class="template-flag">Template</span>' : endedFlag(c)}
                 </div></td>
-                <td data-label="Owner">${owner ? `<span class="person">${avatar(owner, 24)}${esc(owner.name)}</span>` : '<span class="muted">—</span>'}</td>
+                <td data-label="Department" title="${esc(departmentLine(c))}">${unitLine(c)}</td>
+                <td data-label="Owner">${owner ? `<span class="person" title="${esc(owner.name)}">${avatar(owner, 22)}<span class="person-name">${esc(owner.name)}</span></span>` : '<span class="muted">—</span>'}</td>
                 <td data-label="Dates" class="nowrap">${esc(fmtCompactRange(c.start_date, c.end_date))}</td>
                 <td data-label="Status">${statusPill(c.status)}</td>
                 <td data-label="Hours" class="meter-cell">
@@ -263,7 +272,7 @@ function drawList(list, data, draw) {
     if (filters.sort === button.dataset.sort) filters.dir = filters.dir === 'asc' ? 'desc' : 'asc';
     else {
       filters.sort = button.dataset.sort;
-      filters.dir = ['name', 'owner', 'status'].includes(filters.sort) ? 'asc' : 'desc';
+      filters.dir = ['name', 'dept', 'owner', 'status'].includes(filters.sort) ? 'asc' : 'desc';
     }
     draw();
   }));
