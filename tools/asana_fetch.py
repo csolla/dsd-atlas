@@ -78,6 +78,7 @@ def main():
     os.makedirs(folder, exist_ok=True)
     project = get(f'/projects/{pgid}', {'opt_fields': ','.join([
         'name', 'notes', 'created_at', 'permalink_url', 'privacy_setting', 'owner.name', 'owner.email',
+        'completed', 'archived', 'current_status_update.status_type', 'start_on', 'due_on',
         'members.name', 'members.email', 'custom_field_settings.custom_field.name',
         'custom_field_settings.custom_field.type', 'custom_field_settings.custom_field.resource_subtype',
         'custom_field_settings.custom_field.enum_options.name', 'custom_field_settings.custom_field.enum_options.color',

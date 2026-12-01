@@ -112,6 +112,16 @@ def field_value(c, ftype, cf):
     return None
 
 
+def project_status(project):
+    """Atlas project status from Asana: complete -> done, on hold -> on hold."""
+    kind = (project.get('current_status_update') or {}).get('status_type')
+    if project.get('completed') or kind == 'complete':
+        return 'done'
+    if kind == 'on_hold':
+        return 'on_hold'
+    return 'in_progress'
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('folder')
@@ -164,12 +174,13 @@ def main():
         for_sql = f"public.department_id_for({q(a.dept)})"
     private = project.get('privacy_setting') not in (None, 'public_to_workspace', 'public_to_domain')
     owner_email = (project.get('owner') or {}).get('email')
+    status = project_status(project)
     out.append('-- Project')
     out.append(
         "insert into public.campaigns (id, name, description, department_id, for_department_id, status, "
         "start_date, owner_id, created_by, planned_hours, private, asana_url, created_at)\n"
         f"values ({q(cid)}, {q(project['name'])}, {q(project.get('notes') or None)}, "
-        f"public.department_id_for({q(a.dept)}), {for_sql}, 'in_progress', {q(project['created_at'][:10])}, "
+        f"public.department_id_for({q(a.dept)}), {for_sql}, {q(status)}, {q(project['created_at'][:10])}, "
         f"{person(owner_email)}, {person(owner_email)}, 0, {str(private).lower()}, "
         f"{q(project.get('permalink_url'))}, {q(project['created_at'])})\n"
         "on conflict (id) do nothing;")
