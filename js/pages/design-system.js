@@ -255,6 +255,17 @@ export function renderDesignSystem(el) {
         </article>
       </div>`)}
 
+    ${section('bulk', 'Selecting several items', 'In My tasks: Select (or Cmd / Shift + click) picks rows, and a bar pinned to the bottom acts on all of them.', [
+      'A picked row gets the accent fill and a line on its left, never colour alone: the bar says how many are selected.',
+      'Each item saves on its own; say how many changed and which ones couldn\'t, and offer Undo for completing.',
+      'Esc or Clear unselects everything.',
+    ], `
+      <ul class="my-task-list"><li class="my-task is-selected" aria-selected="true"><span></span><div class="my-task-main"><span class="task-title">A picked task</span></div></li></ul>
+      <div class="bulk-bar bulk-bar-sample ds-gap"><strong class="bulk-count">2 selected</strong>
+        <button class="btn btn-primary btn-small" type="button">✓ Mark complete</button>
+        <select class="bulk-select" aria-label="Status (example)"><option>Status…</option></select>
+        <button class="btn btn-ghost btn-small" type="button">Clear</button></div>`)}
+
     ${section('feedback', 'Dialogs and messages', 'Dialogs for short forms and confirmations; toasts for quick confirmations that disappear.', [
       'Confirm anything that deletes or can\'t be undone; say exactly what will happen.',
       'Toasts: a few words, past tense ("Project created").',
