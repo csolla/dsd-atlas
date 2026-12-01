@@ -99,7 +99,7 @@ export async function templateRoles(campaignId) {
 
 async function loadTask(taskId) {
   const { data: task, error } = await supabase
-    .from('tasks').select('*, campaign:campaigns(id, name, budget, department_id, for_department_id, archived_at, private, owner_id, created_by, is_template, personal_of)').eq('id', taskId).maybeSingle();
+    .from('tasks').select('*, campaign:campaign_id(id, name, budget, department_id, for_department_id, archived_at, private, owner_id, created_by, is_template, personal_of)').eq('id', taskId).maybeSingle();
   if (error) throw error;
   if (!task) return null;
   const { data: subtasks, error: subError } = await supabase.from('tasks').select('*').eq('parent_id', taskId);
@@ -232,7 +232,7 @@ function render() {
   panel.querySelector('[data-duplicate]')?.addEventListener('click', duplicateTask);
   // A copy made by a rule links to its original, if you can see it
   if (task.copied_from) {
-    supabase.from('tasks').select('id, title, campaign_id, campaign:campaigns(name)').eq('id', task.copied_from).maybeSingle()
+    supabase.from('tasks').select('id, title, campaign_id, campaign:campaign_id(name)').eq('id', task.copied_from).maybeSingle()
       .then(({ data }) => {
         const box = panel.querySelector('[data-copied-from]');
         if (data && box) box.innerHTML = `Copied from <a href="#/campaigns/${esc(data.campaign_id)}/tasks/${esc(data.id)}">“${esc(data.title)}” in ${esc(data.campaign?.name || 'another project')}</a>`;

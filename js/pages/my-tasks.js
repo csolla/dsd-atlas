@@ -91,7 +91,7 @@ async function load(page) {
     supabase
       .from('tasks')
       .select(`id, title, status, due_date, parent_id, position, campaign_id, updated_at,
-        campaign:campaigns(id, name, budget, department_id, for_department_id, archived_at, is_template, personal_of),
+        campaign:campaign_id(id, name, budget, department_id, for_department_id, archived_at, is_template, personal_of),
         parent:parent_id(id, title, due_date)`)
       .eq('assignee_id', state.me.id),
     // Your to-do list's project, made the first time (20_personal_todos.sql)

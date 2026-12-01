@@ -48,7 +48,7 @@ function unique(lists) {
 
 const PROJECT = 'id, name, status, private, archived_at, is_template, budget, department_id, for_department_id';
 const TASK = `id, title, description, status, due_date, assignee_id, parent_id, campaign_id,
-  campaign:campaigns(${PROJECT}), parent:parent_id(id, title)`;
+  campaign:campaign_id(${PROJECT}), parent:parent_id(id, title)`;
 
 export async function searchEverything(q) {
   if (q.trim().length < MIN_LENGTH) return { projects: [], sections: [], tasks: [], comments: [] };
@@ -56,11 +56,11 @@ export async function searchEverything(q) {
   const [projectNames, projectDescriptions, sections, taskTitles, taskDescriptions, comments] = await Promise.all([
     rows(allWords(supabase.from('campaigns').select(`${PROJECT}, description`), 'name', words).order('created_at', { ascending: false }).limit(LIMIT)),
     rows(allWords(supabase.from('campaigns').select(`${PROJECT}, description`), 'description', words).order('created_at', { ascending: false }).limit(LIMIT)),
-    rows(allWords(supabase.from('sections').select(`id, name, campaign_id, campaign:campaigns(${PROJECT})`), 'name', words).limit(LIMIT)),
+    rows(allWords(supabase.from('sections').select(`id, name, campaign_id, campaign:campaign_id(${PROJECT})`), 'name', words).limit(LIMIT)),
     rows(allWords(supabase.from('tasks').select(TASK), 'title', words).order('updated_at', { ascending: false }).limit(LIMIT)),
     rows(allWords(supabase.from('tasks').select(TASK), 'description', words).order('updated_at', { ascending: false }).limit(LIMIT)),
     rows(allWords(supabase.from('comments').select(`id, body, created_at, author_id, task_id,
-      task:tasks(id, title, parent_id, campaign_id, campaign:campaigns(${PROJECT}))`), 'body', words).order('created_at', { ascending: false }).limit(LIMIT)),
+      task:tasks(id, title, parent_id, campaign_id, campaign:campaign_id(${PROJECT}))`), 'body', words).order('created_at', { ascending: false }).limit(LIMIT)),
   ]);
   return {
     projects: unique([projectNames, projectDescriptions]),
@@ -131,7 +131,7 @@ export async function suggest(q, { projects = 4, tasks = 5 } = {}) {
   const [projectRows, taskRows] = await Promise.all([
     rows(allWords(supabase.from('campaigns').select('id, name, private, archived_at, is_template'), 'name', words)
       .order('archived_at', { ascending: false, nullsFirst: true }).order('created_at', { ascending: false }).limit(20)),
-    rows(allWords(supabase.from('tasks').select('id, title, status, parent_id, campaign_id, campaign:campaigns(id, name, private, archived_at, is_template)'), 'title', words)
+    rows(allWords(supabase.from('tasks').select('id, title, status, parent_id, campaign_id, campaign:campaign_id(id, name, private, archived_at, is_template)'), 'title', words)
       .order('updated_at', { ascending: false }).limit(20)),
   ]);
   const lower = q.trim().toLowerCase();

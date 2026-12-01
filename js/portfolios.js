@@ -6,7 +6,7 @@ import { isEmpty } from './fields.js';
 // per row (portfolio_field_values).
 
 const ITEM_FIELDS = `id, position, campaign_id, child_portfolio_id,
-  campaign:campaigns(id, name, status, owner_id, start_date, end_date, planned_hours, private, archived_at, department_id, for_department_id, budget),
+  campaign:campaign_id(id, name, status, owner_id, start_date, end_date, planned_hours, private, archived_at, department_id, for_department_id, budget),
   child:child_portfolio_id(id, name, owner_id, private)`;
 
 export async function listPortfolios() {

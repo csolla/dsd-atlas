@@ -15,7 +15,7 @@ export const runningTimer = () => timer;
 
 export async function loadTimer() {
   const { data, error } = await supabase
-    .from('timers').select('*, campaign:campaigns(id, name), task:tasks(id, title)')
+    .from('timers').select('*, campaign:campaign_id(id, name), task:tasks(id, title)')
     .eq('person_id', state.me.id).maybeSingle();
   if (error) throw error;
   timer = data;

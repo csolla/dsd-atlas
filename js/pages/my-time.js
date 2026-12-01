@@ -293,7 +293,7 @@ async function drawSuggestions(page) {
   }
   const loadId = page.loadId;
   const { data, error } = await supabase.from('tasks')
-    .select('id, title, status, due_date, campaign_id, campaign:campaigns(id, name, budget, department_id, for_department_id, archived_at, is_template), parent:parent_id(title)')
+    .select('id, title, status, due_date, campaign_id, campaign:campaign_id(id, name, budget, department_id, for_department_id, archived_at, is_template), parent:parent_id(title)')
     .eq('assignee_id', page.personId).neq('status', 'done');
   if (error || loadId !== page.loadId) return;
   const end = addDays(page.start, 6);

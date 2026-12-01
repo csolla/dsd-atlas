@@ -136,7 +136,7 @@ export async function saveTaskIn(campaignId, task, values) {
 // (only those the person can see)
 export async function loadTaskLinks(taskId) {
   const { data, error } = await supabase.from('task_projects')
-    .select('campaign_id, section_id, position, campaign:campaigns(id, name, private, owner_id, created_by, personal_of, archived_at)')
+    .select('campaign_id, section_id, position, campaign:campaign_id(id, name, private, owner_id, created_by, personal_of, archived_at)')
     .eq('task_id', taskId);
   if (error) return [];
   return data.filter(l => l.campaign).sort((a, b) => a.campaign.name.localeCompare(b.campaign.name));
