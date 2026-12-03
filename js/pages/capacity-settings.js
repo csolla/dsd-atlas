@@ -77,7 +77,7 @@ export function renderCapacitySettings(el, section = 'rules') {
   const drawCalendar = el.redrawCalendar = () => renderTeamCalendar(el.querySelector('[data-calendar]'), {
     manageHolidays: true,
     onChanged: () => {
-      renderTimeOffList(el.querySelector('[data-time-off]'));
+      renderTimeOffList(el.querySelector('[data-time-off]'), { onChanged: drawCalendar });
       drawHolidays(el);
       drawBudgets(el);
     },
@@ -88,9 +88,9 @@ export function renderCapacitySettings(el, section = 'rules') {
   drawBudgets(el);
   drawHolidays(el);
   const timeOff = el.querySelector('[data-time-off]');
-  renderTimeOffList(timeOff);
+  renderTimeOffList(timeOff, { onChanged: drawCalendar });
   el.querySelector('[data-add-time-off]').addEventListener('click', () =>
-    openTimeOffForm({ onSaved: () => { renderTimeOffList(timeOff); drawCalendar(); } }));
+    openTimeOffForm({ onSaved: () => { renderTimeOffList(timeOff, { onChanged: drawCalendar }); drawCalendar(); } }));
   el.querySelector('[data-add-holiday]').addEventListener('click', () => addHoliday(el));
 }
 

@@ -156,7 +156,7 @@ function showTab(page, tab) {
 function drawCalendar(page) {
   renderTeamCalendar(page.el.querySelector('[data-calendar]'), {
     onChanged: () => {
-      renderTimeOffList(page.el.querySelector('[data-time-off]'), { personId: page.personId });
+      renderTimeOffList(page.el.querySelector('[data-time-off]'), { personId: page.personId, onChanged: timeOffChanged(page) });
       load(page);
     },
   });
@@ -332,13 +332,18 @@ function drawTimeOff(page) {
     openTimeOffForm({
       personId: page.personId,
       onSaved: () => {
-        renderTimeOffList(list, { personId: page.personId });
-        load(page);
-        if (view.tab === 'off') drawCalendar(page);
+        renderTimeOffList(list, { personId: page.personId, onChanged: timeOffChanged(page) });
+        timeOffChanged(page)();
       },
     }));
-  renderTimeOffList(list, { personId: page.personId });
+  renderTimeOffList(list, { personId: page.personId, onChanged: timeOffChanged(page) });
 }
+
+// After time off is added or deleted: refresh the week and, on Time off, the calendar
+const timeOffChanged = page => () => {
+  load(page);
+  if (view.tab === 'off') drawCalendar(page);
+};
 
 function draw(page) {
   drawHeader(page);

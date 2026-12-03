@@ -40,7 +40,7 @@ export function openTimeOffForm({ personId = state.me.id, date = todayIso(), onS
 }
 
 // List of time off from 60 days ago onwards, for one person or everyone
-export async function renderTimeOffList(container, { personId = null } = {}) {
+export async function renderTimeOffList(container, { personId = null, onChanged } = {}) {
   container.innerHTML = '<p class="muted">Loading time off…</p>';
   const from = addDays(todayIso(), -60);
   let ranges;
@@ -97,7 +97,8 @@ export async function renderTimeOffList(container, { personId = null } = {}) {
     try {
       await deleteTimeOff(range.id);
       toast('Time off deleted');
-      renderTimeOffList(container, { personId });
+      renderTimeOffList(container, { personId, onChanged });
+      onChanged?.();
     } catch (error) {
       toast(errorMessage(error), 'error');
     }
