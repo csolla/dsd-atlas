@@ -93,6 +93,7 @@ function openRuleEditor(page, team, { forms, projects }, rule, onSaved) {
   // A field's value box; empty means "any value" in a trigger or condition
   const valueBox = (fieldId, value) => {
     const f = field(fieldId);
+    if (f?.type === 'multi' && typeof value === 'string') value = [value];   // one choice, kept as plain text
     return f ? `<div class="rule-value" data-value-of="${esc(f.id)}">${fieldInput(f, value ?? null)}</div>` : '';
   };
 

@@ -65,11 +65,16 @@ export async function copyTargets(exceptId) {
 export function describeRule(rule, { fields = [], sections = [], forms = [], projects = [] } = {}) {
   const field = id => fields.find(f => f.id === id);
   const section = id => sections.find(s => s.id === id)?.name || 'a section that was deleted';
-  const value = (id, v) => (v == null ? 'has any value' : `is ${formatValue(field(id) || { type: 'text' }, v)}`);
+  // A trigger or condition on a several-choice field keeps one choice as plain text
+  const shown = (id, v) => {
+    const f = field(id) || { type: 'text' };
+    return formatValue(f, f.type === 'multi' && typeof v === 'string' ? [v] : v);
+  };
+  const value = (id, v) => (v == null ? 'has any value' : `is ${shown(id, v)}`);
   const t = rule.trigger || {};
   let when = TRIGGERS[t.type] || 'Something happens';
   if (['task_added', 'section_changed'].includes(t.type) && t.section_id) when += ` to ${section(t.section_id)}`;
-  if (t.type === 'field_changed') when = `${field(t.field_id)?.name || 'A field'} changes${'value' in t ? ` to ${formatValue(field(t.field_id) || { type: 'text' }, t.value)}` : ''}`;
+  if (t.type === 'field_changed') when = `${field(t.field_id)?.name || 'A field'} changes${'value' in t ? ` to ${shown(t.field_id, t.value)}` : ''}`;
   if (t.type === 'assigned' && t.person_id) when += ` to ${personById(t.person_id)?.name || 'someone'}`;
   const ifs = (rule.conditions || []).map(c => {
     if (c.type === 'field') return `${field(c.field_id)?.name || 'a field'} ${value(c.field_id, c.value)}`;
