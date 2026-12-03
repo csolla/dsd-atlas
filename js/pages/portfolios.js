@@ -5,7 +5,7 @@ import {
 } from '../ui.js';
 import { tasksDonePct } from '../tasks.js';
 import { loadCampaignHours } from '../time.js';
-import { fieldInput, readFieldInput, formatHtml } from '../fields.js';
+import { fieldInput, readFieldInput, formatHtml, choicePill } from '../fields.js';
 import { openFieldsDialog } from '../fields-dialog.js';
 import { hasAllWords } from '../search.js';
 import { isFavourite, starButton, wireStars, onFavouritesChanged } from '../favourites.js';
@@ -242,6 +242,10 @@ function drawItems(page) {
     const before = row[field.id];
     if (value == null || (Array.isArray(value) && !value.length)) delete row[field.id];
     else row[field.id] = value;
+    // A several-choice cell shows its new ticks without redrawing, so its menu stays open
+    if (field.type === 'multi') {
+      input.querySelector('summary').innerHTML = value?.length ? `<span class="choice-pills">${value.map(v => choicePill(field, v)).join('')}</span>` : '<span class="muted">—</span>';
+    }
     try {
       await saveValue(td.dataset.item, field.id, value);
     } catch (error) {
